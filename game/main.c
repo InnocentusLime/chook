@@ -114,9 +114,13 @@ int main(int argc, char **argv) {
     };
 
     float triangle_data[] = {
-        250.0, 200.0,
-        100.0, 400.0,
-        400.0, 400.0,
+        0.0, 0.0,
+        32.0, 0.0,
+        0.0, 32.0,
+        //////////
+        32.0, 0.0,
+        0.0, 32.0,
+        32.0, 32.0,
     };
 
     GLuint vao = 0;
@@ -149,6 +153,7 @@ int main(int argc, char **argv) {
     
         float dt = (float)(end - start) / 1e9f;
         t += dt;
+        /*
         float dy = 100*sinf(2.0 * t*M_PIf);
         float triangle_data2[] = {
             250.0, 200.0 + dy,
@@ -156,12 +161,13 @@ int main(int argc, char **argv) {
             400.0, 400.0 + dy,
         };
         glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(triangle_data2), triangle_data2);
+        */
 
-	    glClear(GL_COLOR_BUFFER_BIT);
+        glClear(GL_COLOR_BUFFER_BIT);
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2*sizeof(float), 0);
         glUniformMatrix4fv(mvp_loc, 1, GL_FALSE, mvp_val);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
         SDL_GL_SwapWindow(wnd);
 
         start = end;
