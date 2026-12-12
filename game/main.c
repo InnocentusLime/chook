@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <math.h>
 
+#define EPS 0.001
 #define VEC2(vx,vy) { .x = (vx), .y = (vy) }
 #define VEC2_SPLAT(vx) { .x = (vx), .y = (vx) }
 #define MAX(x,y) ((x) < (y) ? (y) : (x))
@@ -14,6 +15,14 @@ typedef struct { float x, y; } vec2;
 
 float vec2_dot(vec2 v1, vec2 v2) {
     return v1.x*v2.x + v1.y*v2.y;
+}
+
+float vec2_normize(vec2 *v) {
+    float res = sqrtf(v->x*v->x + v->y*v->y);
+    if (res < EPS) return 0.0;
+    v->x /= res;
+    v->y /= res;
+    return res;
 }
 
 typedef struct { float x, y, w, h; } rect_t;
@@ -28,35 +37,67 @@ bool rect_ovlp(const rect_t *r1, const rect_t *r2) {
         ranges_ovlp(r1->y, r1->h, r2->y, r2->h);
 }
 
-#define EPS 0.001
-
 bool rect_has_point(const rect_t *r, vec2 o) {
     return (r->x-EPS <= o.x) && (o.x <= r->x+r->w+EPS) &&
            (r->y-EPS <= o.y) && (o.y <= r->y+r->h+EPS);
 }
 
-vec2 rect_point_toi(vec2 o, vec2 d, const rect_t *r) {
-    float tx_enter = -INFINITY, tx_exit = INFINITY;
+vec2 rect_point_toi(vec2 o, vec2 d, const rect_t *r, vec2 *np) {
+    float t_enter = -INFINITY, t_exit = INFINITY;
+    
     if (fabsf(d.x) > EPS) {
+        vec2 nx = VEC2(0.0, 0.0);
+        float tx_enter = -INFINITY, tx_exit = INFINITY;
         float tx_low = (r->x - o.x) / d.x;
         float tx_high = (r->x+r->w - o.x) / d.x;
-        tx_enter = MIN(tx_low, tx_high);
-        tx_exit = MAX(tx_low, tx_high);
+        if (tx_low < tx_high) {
+            tx_enter = tx_low;
+            tx_exit = tx_high;
+            nx.x = -1.0;
+            nx.y = 0.0;
+        } else {
+            tx_enter = tx_high;
+            tx_exit = tx_low;
+            nx.x = 1.0;
+            nx.y = 0.0;
+        }
+
+        if (tx_enter > t_enter) {
+            t_enter = tx_enter;
+            *np = nx;
+        }
+        t_exit = MIN(t_exit, tx_exit);
     }
 
-    float ty_enter = -INFINITY, ty_exit = INFINITY;
     if (fabsf(d.y) > EPS) {
+        vec2 ny = VEC2(0.0, 0.0);
+        float ty_enter = -INFINITY, ty_exit = INFINITY;
         float ty_low = (r->y - o.y) / d.y;
         float ty_high = (r->y+r->h - o.y) / d.y;
-        ty_enter = MIN(ty_low, ty_high);
-        ty_exit = MAX(ty_low, ty_high);
+        if (ty_low < ty_high) {
+            ty_enter = ty_low;
+            ty_exit = ty_high;
+            ny.x = 0.0;
+            ny.y = -1.0;
+        } else {
+            ty_enter = ty_high;
+            ty_exit = ty_low;
+            ny.x = 0.0;
+            ny.y = 1.0;
+        }
+        
+        if (ty_enter > t_enter) {
+            t_enter = ty_enter;
+            *np = ny;
+        }
+        t_exit = MIN(t_exit, ty_exit);
     }
 
-    vec2 res = { .x = MAX(tx_enter, ty_enter) , .y = MIN(tx_exit, ty_exit) };
+    vec2 res = { .x = t_enter, .y = t_exit };
     return res;
 }
 
-vec2 rect_toi(rect_t *m, rect_t *c, vec2 d) {
+vec2 rect_toi(rect_t *m, rect_t *c, vec2 d, vec2 *np) {
     float ha_w = m->w/2.0, ha_h = m->h/2.0;
     rect_t ec = { 
         .x = c->x-ha_w,
@@ -65,24 +106,41 @@ vec2 rect_toi(rect_t *m, rect_t *c, vec2 d) {
         .h = c->h+ha_h,
     };
     vec2 o = VEC2(m->x+ha_w,m->y+ha_h);
-    return rect_point_toi(o, d, &ec);
+    return rect_point_toi(o, d, &ec, np);
 }
 
-void move_rect(rect_t *m, rect_t *cs, size_t n, vec2 mdir, float dist) {
-    bool collide = false;
-    for (size_t i = 0; !collide && i < n; i++) {
-        vec2 toi = rect_toi(m, (cs+i), mdir);
-        toi.y = MIN(toi.y, dist);
-        if (toi.x >= toi.y || toi.x < 0.0) continue;
-        collide = true; 
-    
-        collide = true;
-        m->x += mdir.x*(toi.x - 2*EPS);
-        m->y += mdir.y*(toi.x - 2*EPS);
+bool move_rect(rect_t *m, rect_t *cs, size_t n, vec2 mdir, float dist) {
+    bool tot_collide = false;
+    for (int k = 0; k < 15 && dist > EPS; k++) {
+        bool collide = false;
+        vec2 tot_nv = VEC2(0.0, 0.0);
+        float t_max = dist;
+        for (size_t i = 0; i < n; i++) {
+            vec2 nv;
+            vec2 toi = rect_toi(m, (cs+i), mdir, &nv);
+            toi.y = MIN(toi.y, dist);
+
+            if (toi.x >= toi.y || toi.x < 0.0) continue;
+            collide = true; 
+            toi.x -= 0.01;
+            if (toi.x <= t_max) {
+                t_max = toi.x;
+                tot_nv = nv;
+            }
+        }
+
+
+        m->x += mdir.x*t_max;
+        m->y += mdir.y*t_max;
+        float dot = vec2_dot(tot_nv, mdir);
+        mdir.x -= tot_nv.x*dot;
+        mdir.y -= tot_nv.y*dot;
+        mdir.x += tot_nv.x*0.01;
+        mdir.y += tot_nv.y*0.01;
+        dist -= t_max;
+        tot_collide = tot_collide || collide;
     }
-    if (collide) return;
-    m->x += mdir.x*dist;
-    m->y += mdir.y*dist;
+    return tot_collide;
 }
 
 char *readfile(const char *path, long *sz) {
@@ -233,8 +291,12 @@ int main(int argc, char **argv) {
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferData(GL_ARRAY_BUFFER, sizeof(triangle_data), triangle_data, GL_STREAM_DRAW);
 
+    bool keydown[2] = {false, false};
     bool running = true;
     Uint64 start = SDL_GetTicksNS(), end = start;
+    vec2 pmov = VEC2(0.0, 0.0);
+    bool grounded = false;
+    int gnd_disable = 0;
     while (running) {
         SDL_Event event;
 
@@ -249,30 +311,51 @@ int main(int argc, char **argv) {
                     if (event.key.key == SDLK_ESCAPE)
                         running = false;
                     switch (event.key.scancode) {
-                        case SDL_SCANCODE_W: move_dir.y -= 1.0; break;
-                        case SDL_SCANCODE_A: move_dir.x -= 1.0; break;
-                        case SDL_SCANCODE_S: move_dir.y += 1.0; break;
-                        case SDL_SCANCODE_D: move_dir.x += 1.0; break;
+                        case SDL_SCANCODE_A: keydown[0] = true; break;
+                        case SDL_SCANCODE_D: keydown[1] = true; break;
+                        case SDL_SCANCODE_W: 
+                            if (grounded && !gnd_disable) {
+                                SDL_Log("jump");
+                                pmov.y = -200.0; 
+                                gnd_disable = 15;
+                                grounded = false;
+                            }
+                            break;
+                        default: break;
+                    }
+                    break;
+                case SDL_EVENT_KEY_UP:
+                    switch (event.key.scancode) {
+                        case SDL_SCANCODE_A: keydown[0] = false; break;
+                        case SDL_SCANCODE_D: keydown[1] = false; break;
                         default: break;
                     }
                     break;
             }
         }
 
-        //SDL_GetMouseState(&prect.x, &prect.y);
-        /*
-        for (int i = 0; i < sizeof(lrects)/sizeof(lrects[0]); i++) {
-            if (rect_ovlp(&prect, &lrects[i])) {
-                SDL_Log("ovlp: %d", i);
-            }
-        }
-        */
-    
+        float move_len = 0.0;
         float dt = (float)(end - start) / 1e9f;
-        move_rect(&prect, lrects, 2, move_dir, 500*dt);
-        /*
-        float dy = 100*sinf(2.0 * t*M_PIf);
-        */
+
+        if (keydown[0]) move_dir.x -= 200*dt;
+        if (keydown[1]) move_dir.x += 200*dt;
+        pmov.y += 300.0*dt;
+        move_dir.y = pmov.y*dt;
+
+        size_t ccnt = sizeof(lrects)/sizeof(lrects[0]);
+
+        move_len = vec2_normize(&move_dir);
+        if (move_len > EPS) {
+            move_rect(&prect, lrects, ccnt, move_dir, move_len);
+        }
+
+        vec2 down = VEC2(0.0, 1.0);
+        rect_t probe = prect;
+        if (!gnd_disable) {
+            grounded = move_rect(&probe, lrects, ccnt, down, 32.0*dt);
+        }
+        if (gnd_disable > 0) gnd_disable--;
+
         float triangle_data2[] = {
             prect.x, prect.y,
             prect.x+prect.w, prect.y,
