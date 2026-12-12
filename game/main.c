@@ -3,6 +3,7 @@
 #include <glad/gl.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <math.h>
 
 char *readfile(const char *path, long *sz) {
     FILE *f = fopen(path, "rb");
@@ -88,11 +89,34 @@ int main(int argc, char **argv) {
     SDL_Log("program log: %s", info);
 
     glUseProgram(prog);
+    GLint mvp_loc = glGetUniformLocation(prog, "mvp");
+
+    float left = 0.0;
+    float right = 800.0;
+    float top = 0.0;
+    float bottom = 600.0;
+    float near = 0.0;
+    float far = 100.0;
+    float width_inv = 1.0 / (right - left);
+    float height_inv = 1.0 / (top - bottom);
+    float depth_inv = 1.0 / (far - near);
+    float xx = width_inv + width_inv;
+    float yy = height_inv + height_inv;
+    float zz = 2.0 * depth_inv;
+    float tx = -(left + right) * width_inv;
+    float ty = -(top + bottom) * height_inv;
+    float tz = -(far + near) * depth_inv;
+    float mvp_val[] = {
+        xx, 0.0, 0.0, 0.0,
+        0.0, yy, 0.0, 0.0,
+        0.0, 0.0, zz, 0.0,
+        tx, ty, tz, 1.0,
+    };
 
     float triangle_data[] = {
-        0.0, 1.0,
-        -1.0, -1.0,
-        1.0, -1.0,
+        250.0, 200.0,
+        100.0, 400.0,
+        400.0, 400.0,
     };
 
     GLuint vao = 0;
@@ -102,9 +126,11 @@ int main(int argc, char **argv) {
     GLuint vbo = 0;
     glGenBuffers(1, &vbo);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(triangle_data), triangle_data, GL_STATIC_DRAW);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(triangle_data), triangle_data, GL_STREAM_DRAW);
 
     bool running = true;
+    Uint64 start = SDL_GetTicksNS(), end = start;
+    float t = 0.0;
     while (running) {
         SDL_Event event;
 
@@ -120,12 +146,26 @@ int main(int argc, char **argv) {
                     break;
             }
         }
+    
+        float dt = (float)(end - start) / 1e9f;
+        t += dt;
+        float dy = 100*sinf(2.0 * t*M_PIf);
+        float triangle_data2[] = {
+            250.0, 200.0 + dy,
+            100.0, 400.0 + dy,
+            400.0, 400.0 + dy,
+        };
+        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(triangle_data2), triangle_data2);
 
 	    glClear(GL_COLOR_BUFFER_BIT);
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2*sizeof(float), 0);
+        glUniformMatrix4fv(mvp_loc, 1, GL_FALSE, mvp_val);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         SDL_GL_SwapWindow(wnd);
+
+        start = end;
+        end = SDL_GetTicksNS();
     }
 
     SDL_GL_DestroyContext(glctx);

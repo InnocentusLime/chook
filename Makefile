@@ -1,4 +1,5 @@
 CFLAGS = -Wall -Iinclude -std=c23
+CFLAGS += -D_GNU_SOURCE
 
 GAME_GLOBS 		= game/*.[c]
 GAME_SRCS 		= $(wildcard $(GAME_GLOBS))
@@ -16,7 +17,7 @@ run: bin/game
 	./bin/game
 
 bin/game: $(GAME_OBJS)
-	cc -o $@ $^ -lSDL3
+	cc -o $@ $^ -lSDL3 -lm
 
 $(GAME_OBJ_DIRS):
 	mkdir -p $@
