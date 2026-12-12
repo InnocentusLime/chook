@@ -67,6 +67,9 @@ vec2 rect_point_toi(vec2 o, vec2 d, const rect_t *r, vec2 *np) {
             *np = nx;
         }
         t_exit = MIN(t_exit, tx_exit);
+    } else if (o.x < r->x || r->x+r->w < o.x) {
+        vec2 v = VEC2(-INFINITY, INFINITY);
+        return v;
     }
 
     if (fabsf(d.y) > EPS) {
@@ -91,19 +94,22 @@ vec2 rect_point_toi(vec2 o, vec2 d, const rect_t *r, vec2 *np) {
             *np = ny;
         }
         t_exit = MIN(t_exit, ty_exit);
+    } else if (o.y < r->y || r->y+r->h < o.y) {
+        vec2 v = VEC2(-INFINITY, INFINITY);
+        return v;
     }
 
-    vec2 res = { .x = t_enter, .y = t_exit };
+    vec2 res = VEC2(t_enter, t_exit );
     return res;
 }
 
 vec2 rect_toi(rect_t *m, rect_t *c, vec2 d, vec2 *np) {
     float ha_w = m->w/2.0, ha_h = m->h/2.0;
     rect_t ec = { 
-        .x = c->x-ha_w,
-        .y = c->y-ha_h,
-        .w = c->w+ha_w,
-        .h = c->h+ha_h,
+        .x = c->x - m->w/2.0,
+        .y = c->y - m->h/2.0,
+        .w = c->w + m->w,
+        .h = c->h + m->h,
     };
     vec2 o = VEC2(m->x+ha_w,m->y+ha_h);
     return rect_point_toi(o, d, &ec, np);
@@ -128,7 +134,6 @@ bool move_rect(rect_t *m, rect_t *cs, size_t n, vec2 mdir, float dist) {
                 tot_nv = nv;
             }
         }
-
 
         m->x += mdir.x*t_max;
         m->y += mdir.y*t_max;
@@ -275,10 +280,19 @@ int main(int argc, char **argv) {
         400+32.0, 0.0,
         400.0, 256.0,
         400.0+32.0, 256.0,
+        //////////////////
+        128.0, 128.0,
+        800.0, 128.0,
+        128.0, 128.0+32.0,
+        //////////
+        800.0, 128.0,
+        128.0, 128.0+32.0,
+        800.0, 128.0+32.0,
     };
     rect_t lrects[] = {
         {.x = 0.0, .y = 256.0, .w = 800.0, .h = 32.0},
         {.x = 400.0, .y = 0.0, .w = 32.0, .h = 256.0},
+        {.x = 128.0, .y = 128.0, .w = 800.0-128.0, .h = 32.0},
     };
     rect_t prect = {.x = 0.0, .y = 0.0, .w = 32.0, .h = 32.0};
 
@@ -315,8 +329,7 @@ int main(int argc, char **argv) {
                         case SDL_SCANCODE_D: keydown[1] = true; break;
                         case SDL_SCANCODE_W: 
                             if (grounded && !gnd_disable) {
-                                SDL_Log("jump");
-                                pmov.y = -200.0; 
+                                pmov.y = -300.0; 
                                 gnd_disable = 15;
                                 grounded = false;
                             }
@@ -354,7 +367,15 @@ int main(int argc, char **argv) {
         if (!gnd_disable) {
             grounded = move_rect(&probe, lrects, ccnt, down, 32.0*dt);
         }
+        if (grounded) pmov.y = 0.0;
         if (gnd_disable > 0) gnd_disable--;
+
+        vec2 up = VEC2(0.0, -1.0);
+        probe = prect;
+        if (move_rect(&probe, lrects, ccnt, up, 32.0*dt)) {
+            pmov.y = 0.0;
+        }
+
 
         float triangle_data2[] = {
             prect.x, prect.y,
@@ -371,7 +392,7 @@ int main(int argc, char **argv) {
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2*sizeof(float), 0);
         glUniformMatrix4fv(mvp_loc, 1, GL_FALSE, mvp_val);
-        glDrawArrays(GL_TRIANGLES, 0, 18);
+        glDrawArrays(GL_TRIANGLES, 0, 24);
         SDL_GL_SwapWindow(wnd);
 
         start = end;
