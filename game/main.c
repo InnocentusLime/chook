@@ -168,7 +168,16 @@ char *readfile(const char *path, long *sz) {
     return contents;
 }
 
+typedef enum {
+    PS_PLATFORMER = 0,
+    PS_SWING = 1,
+} player_state_t;
+
 typedef struct {
+    float at_x;
+    float at_y;
+    float at_len;
+    player_state_t state;
     rect_t rect;
     vec2 speed;
     bool gnded;
@@ -302,8 +311,8 @@ int main(int argc, char **argv) {
     };
     rect_t lrects[] = {
         {.x = 0.0, .y = 256.0, .w = 800.0, .h = 32.0},
-        {.x = 400.0, .y = 0.0, .w = 32.0, .h = 256.0},
-        {.x = 128.0, .y = 128.0, .w = 800.0-128.0, .h = 32.0},
+        //{.x = 400.0, .y = 0.0, .w = 32.0, .h = 256.0},
+        //{.x = 128.0, .y = 128.0, .w = 800.0-128.0, .h = 32.0},
     };
 
     GLuint vao = 0;
@@ -324,6 +333,14 @@ int main(int argc, char **argv) {
         .gnded_disable = 0, 
         .speed = vec2_zero
     };
+
+    p.state = PS_SWING;
+    p.at_x = 400.0;
+    p.at_y = 32.0;
+    p.at_len = 128.0;
+    p.rect.x = p.at_x + cosf(0.0)*p.at_len + -16.0;
+    p.rect.y = p.at_y + sinf(0.0)*p.at_len + -16.0;
+
     while (running) {
         SDL_Event event;
 
@@ -359,15 +376,52 @@ int main(int argc, char **argv) {
             }
         }
         
+        vec2 mpos = VEC2(0.0, 0.0);
+        SDL_MouseButtonFlags mflags = SDL_GetMouseState(&mpos.x, &mpos.y);
+        if (mflags & SDL_BUTTON_MASK(SDL_BUTTON_LEFT)) {
+            p.state = PS_SWING;
+        } else {
+            p.state = PS_PLATFORMER;
+        }
+        
         float dt = (float)(end - start) / 1e9f;
 
-        p.speed.x = 0.0;
-        if (keydown[0]) p.speed.x -= 200;
-        if (keydown[1]) p.speed.x += 200;
-        p.speed.y += 300.0*dt;
-        
-        vec2 r = VEC2(p.speed.x*dt, p.speed.y*dt);
+        float at_dot;
+        float at_dist;
+        vec2 atr = VEC2(0.0, 0.0);
+        vec2 pull = VEC2(0.0, 0.0);
+        switch (p.state) {
+            case PS_PLATFORMER:
+                p.speed.x = 0.0;
+                if (keydown[0]) p.speed.x -= 200;
+                if (keydown[1]) p.speed.x += 200;
+                p.speed.y += 300.0*dt;
+
+                break;
+            case PS_SWING:
+                atr.x = p.at_x - (p.rect.x+16.0);
+                atr.y = p.at_y - (p.rect.y+16.0);
+                at_dist = vec2_normize(&atr);
+                p.speed.y += 1000.0*dt;
+                at_dot = vec2_dot(p.speed, atr);
+                if (at_dist > p.at_len) {
+                    pull.x = -at_dot*atr.x;
+                    pull.y = -at_dot*atr.y;
+                    pull.x += atr.x*(at_dist - p.at_len)*16.0;
+                    pull.y += atr.y*(at_dist - p.at_len)*16.0;
+                    p.speed.x -= 0.6*p.speed.x*dt;
+                    p.speed.y -= 0.6*p.speed.y*dt;
+                }
+                if (keydown[0]) p.speed.x -= 400*dt;
+                if (keydown[1]) p.speed.x += 400*dt;
+
+                p.speed.x += pull.x;
+                p.speed.y += pull.y;
+                break;
+        }
+
         size_t ccnt = sizeof(lrects)/sizeof(lrects[0]);
+        vec2 r = VEC2(p.speed.x*dt, p.speed.y*dt);
 
         float move_len = 0.0;
         move_len = vec2_normize(&r);
@@ -375,16 +429,19 @@ int main(int argc, char **argv) {
             move_rect(&p.rect, lrects, ccnt, r, move_len);
         }
 
-        rect_t probe = p.rect;
-        if (!p.gnded_disable) {
-            p.gnded = move_rect(&probe, lrects, ccnt, vec2_down, 32.0*dt);
-        }
-        if (p.gnded) p.speed.y = 0.0;
-        if (p.gnded_disable > 0) p.gnded_disable--;
+        rect_t probe;
+        if (p.state == PS_PLATFORMER) {
+            probe = p.rect;
+            if (!p.gnded_disable) {
+                p.gnded = move_rect(&probe, lrects, ccnt, vec2_down, 32.0*dt);
+            }
+            if (p.gnded) p.speed.y = 0.0;
+            if (p.gnded_disable > 0) p.gnded_disable--;
 
-        probe = p.rect;
-        if (move_rect(&probe, lrects, ccnt, vec2_up, 32.0*dt)) {
-            p.speed.y = 0.0;
+            probe = p.rect;
+            if (move_rect(&probe, lrects, ccnt, vec2_up, 32.0*dt)) {
+                p.speed.y = 0.0;
+            }
         }
 
         float triangle_data2[] = {
@@ -402,7 +459,9 @@ int main(int argc, char **argv) {
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2*sizeof(float), 0);
         glUniformMatrix4fv(mvp_loc, 1, GL_FALSE, mvp_val);
-        glDrawArrays(GL_TRIANGLES, 0, 24);
+        //glDrawArrays(GL_TRIANGLES, 0, 24);
+        //glDrawArrays(GL_TRIANGLES, 0, 6);
+        glDrawArrays(GL_TRIANGLES, 0, 12);
         SDL_GL_SwapWindow(wnd);
 
         start = end;
