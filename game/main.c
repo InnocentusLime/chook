@@ -13,6 +13,10 @@
 
 typedef struct { float x, y; } vec2;
 
+const vec2 vec2_zero = VEC2(0.0, 0.0);
+const vec2 vec2_up = VEC2(0.0, -1.0);
+const vec2 vec2_down = VEC2(0.0, 1.0);
+
 float vec2_dot(vec2 v1, vec2 v2) {
     return v1.x*v2.x + v1.y*v2.y;
 }
@@ -46,7 +50,7 @@ vec2 rect_point_toi(vec2 o, vec2 d, const rect_t *r, vec2 *np) {
     float t_enter = -INFINITY, t_exit = INFINITY;
     
     if (fabsf(d.x) > EPS) {
-        vec2 nx = VEC2(0.0, 0.0);
+        vec2 nx = vec2_zero;
         float tx_enter = -INFINITY, tx_exit = INFINITY;
         float tx_low = (r->x - o.x) / d.x;
         float tx_high = (r->x+r->w - o.x) / d.x;
@@ -73,7 +77,7 @@ vec2 rect_point_toi(vec2 o, vec2 d, const rect_t *r, vec2 *np) {
     }
 
     if (fabsf(d.y) > EPS) {
-        vec2 ny = VEC2(0.0, 0.0);
+        vec2 ny = vec2_zero;
         float ty_enter = -INFINITY, ty_exit = INFINITY;
         float ty_low = (r->y - o.y) / d.y;
         float ty_high = (r->y+r->h - o.y) / d.y;
@@ -163,6 +167,13 @@ char *readfile(const char *path, long *sz) {
     fread(contents, 1, (size_t)*sz, f);
     return contents;
 }
+
+typedef struct {
+    rect_t rect;
+    vec2 speed;
+    bool gnded;
+    int gnded_disable;
+} player_t;
 
 int main(int argc, char **argv) {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -294,7 +305,6 @@ int main(int argc, char **argv) {
         {.x = 400.0, .y = 0.0, .w = 32.0, .h = 256.0},
         {.x = 128.0, .y = 128.0, .w = 800.0-128.0, .h = 32.0},
     };
-    rect_t prect = {.x = 0.0, .y = 0.0, .w = 32.0, .h = 32.0};
 
     GLuint vao = 0;
     glGenVertexArrays(1, &vao);
@@ -308,13 +318,15 @@ int main(int argc, char **argv) {
     bool keydown[2] = {false, false};
     bool running = true;
     Uint64 start = SDL_GetTicksNS(), end = start;
-    vec2 pmov = VEC2(0.0, 0.0);
-    bool grounded = false;
-    int gnd_disable = 0;
+    player_t p = {
+        .rect = {.x = 0.0, .y = 0.0, .w = 32.0, .h = 32.0},
+        .gnded = false, 
+        .gnded_disable = 0, 
+        .speed = vec2_zero
+    };
     while (running) {
         SDL_Event event;
 
-        vec2 move_dir = VEC2(0.0, 0.0);
         while (SDL_PollEvent(&event)) {
             switch (event.type) {
                 case SDL_EVENT_QUIT:
@@ -328,10 +340,10 @@ int main(int argc, char **argv) {
                         case SDL_SCANCODE_A: keydown[0] = true; break;
                         case SDL_SCANCODE_D: keydown[1] = true; break;
                         case SDL_SCANCODE_W: 
-                            if (grounded && !gnd_disable) {
-                                pmov.y = -300.0; 
-                                gnd_disable = 15;
-                                grounded = false;
+                            if (p.gnded && !p.gnded_disable) {
+                                p.speed.y = -300.0;
+                                p.gnded_disable = 15;
+                                p.gnded = false;
                             }
                             break;
                         default: break;
@@ -346,45 +358,43 @@ int main(int argc, char **argv) {
                     break;
             }
         }
-
-        float move_len = 0.0;
+        
         float dt = (float)(end - start) / 1e9f;
 
-        if (keydown[0]) move_dir.x -= 200*dt;
-        if (keydown[1]) move_dir.x += 200*dt;
-        pmov.y += 300.0*dt;
-        move_dir.y = pmov.y*dt;
-
+        p.speed.x = 0.0;
+        if (keydown[0]) p.speed.x -= 200;
+        if (keydown[1]) p.speed.x += 200;
+        p.speed.y += 300.0*dt;
+        
+        vec2 r = VEC2(p.speed.x*dt, p.speed.y*dt);
         size_t ccnt = sizeof(lrects)/sizeof(lrects[0]);
 
-        move_len = vec2_normize(&move_dir);
+        float move_len = 0.0;
+        move_len = vec2_normize(&r);
         if (move_len > EPS) {
-            move_rect(&prect, lrects, ccnt, move_dir, move_len);
+            move_rect(&p.rect, lrects, ccnt, r, move_len);
         }
 
-        vec2 down = VEC2(0.0, 1.0);
-        rect_t probe = prect;
-        if (!gnd_disable) {
-            grounded = move_rect(&probe, lrects, ccnt, down, 32.0*dt);
+        rect_t probe = p.rect;
+        if (!p.gnded_disable) {
+            p.gnded = move_rect(&probe, lrects, ccnt, vec2_down, 32.0*dt);
         }
-        if (grounded) pmov.y = 0.0;
-        if (gnd_disable > 0) gnd_disable--;
+        if (p.gnded) p.speed.y = 0.0;
+        if (p.gnded_disable > 0) p.gnded_disable--;
 
-        vec2 up = VEC2(0.0, -1.0);
-        probe = prect;
-        if (move_rect(&probe, lrects, ccnt, up, 32.0*dt)) {
-            pmov.y = 0.0;
+        probe = p.rect;
+        if (move_rect(&probe, lrects, ccnt, vec2_up, 32.0*dt)) {
+            p.speed.y = 0.0;
         }
-
 
         float triangle_data2[] = {
-            prect.x, prect.y,
-            prect.x+prect.w, prect.y,
-            prect.x, prect.y+prect.h,
+            p.rect.x, p.rect.y,
+            p.rect.x+p.rect.w, p.rect.y,
+            p.rect.x, p.rect.y+p.rect.h,
             //////////
-            prect.x+prect.w, prect.y,
-            prect.x, prect.y+prect.h,
-            prect.x+prect.w, prect.y+prect.h,
+            p.rect.x+p.rect.w, p.rect.y,
+            p.rect.x, p.rect.y+p.rect.h,
+            p.rect.x+p.rect.w, p.rect.y+p.rect.h,
         };
         glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(triangle_data2), triangle_data2);
 
