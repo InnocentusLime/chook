@@ -116,15 +116,15 @@ vec2 rect_toi(rect_t *m, rect_t *c, vec2 d, vec2 *np) {
     return rect_point_toi(o, d, &ec, np);
 }
 
-bool move_rect(rect_t *m, rect_t *cs, size_t n, vec2 mdir, float dist) {
+bool move_rect(rect_t *m, size_t ncs, rect_t cs[ncs], vec2 mdir, float dist) {
     bool tot_collide = false;
     for (int k = 0; k < 15 && dist > EPS; k++) {
         bool collide = false;
         vec2 tot_nv = {};
         float t_max = dist;
-        for (size_t i = 0; i < n; i++) {
+        for (size_t i = 0; i < ncs; i++) {
             vec2 nv;
-            vec2 toi = rect_toi(m, (cs+i), mdir, &nv);
+            vec2 toi = rect_toi(m, &cs[i], mdir, &nv);
             toi.y = MIN(toi.y, dist);
 
             if (toi.x >= toi.y || toi.x < 0.0) continue;
@@ -423,20 +423,20 @@ int main(int argc, char **argv) {
         float move_len = 0.0;
         move_len = vec2_normize(&r);
         if (move_len > EPS) {
-            move_rect(&p.rect, lrects, ccnt, r, move_len);
+            move_rect(&p.rect, ccnt, lrects, r, move_len);
         }
 
         rect_t probe;
         if (p.state == PS_PLATFORMER) {
             probe = p.rect;
             if (!p.gnded_disable) {
-                p.gnded = move_rect(&probe, lrects, ccnt, vec2_down, 32.0*dt);
+                p.gnded = move_rect(&probe, ccnt, lrects, vec2_down, 32.0*dt);
             }
             if (p.gnded) p.speed.y = 0.0;
             if (p.gnded_disable > 0) p.gnded_disable--;
 
             probe = p.rect;
-            if (move_rect(&probe, lrects, ccnt, vec2_up, 32.0*dt)) {
+            if (move_rect(&probe, ccnt, lrects, vec2_up, 32.0*dt)) {
                 p.speed.y = 0.0;
             }
         }
