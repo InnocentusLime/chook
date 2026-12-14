@@ -6,16 +6,13 @@
 #include <math.h>
 
 #define EPS 0.001
-#define VEC2(vx,vy) { .x = (vx), .y = (vy) }
-#define VEC2_SPLAT(vx) { .x = (vx), .y = (vx) }
 #define MAX(x,y) ((x) < (y) ? (y) : (x))
 #define MIN(x,y) ((x) < (y) ? (x) : (y))
 
 typedef struct { float x, y; } vec2;
 
-const vec2 vec2_zero = VEC2(0.0, 0.0);
-const vec2 vec2_up = VEC2(0.0, -1.0);
-const vec2 vec2_down = VEC2(0.0, 1.0);
+const vec2 vec2_up = {0.0, -1.0};
+const vec2 vec2_down = {0.0, 1.0};
 
 float vec2_dot(vec2 v1, vec2 v2) {
     return v1.x*v2.x + v1.y*v2.y;
@@ -50,7 +47,7 @@ vec2 rect_point_toi(vec2 o, vec2 d, const rect_t *r, vec2 *np) {
     float t_enter = -INFINITY, t_exit = INFINITY;
     
     if (fabsf(d.x) > EPS) {
-        vec2 nx = vec2_zero;
+        vec2 nx = {};
         float tx_enter = -INFINITY, tx_exit = INFINITY;
         float tx_low = (r->x - o.x) / d.x;
         float tx_high = (r->x+r->w - o.x) / d.x;
@@ -72,12 +69,12 @@ vec2 rect_point_toi(vec2 o, vec2 d, const rect_t *r, vec2 *np) {
         }
         t_exit = MIN(t_exit, tx_exit);
     } else if (o.x < r->x || r->x+r->w < o.x) {
-        vec2 v = VEC2(-INFINITY, INFINITY);
+        vec2 v = {-INFINITY, INFINITY};
         return v;
     }
 
     if (fabsf(d.y) > EPS) {
-        vec2 ny = vec2_zero;
+        vec2 ny = {};
         float ty_enter = -INFINITY, ty_exit = INFINITY;
         float ty_low = (r->y - o.y) / d.y;
         float ty_high = (r->y+r->h - o.y) / d.y;
@@ -99,11 +96,11 @@ vec2 rect_point_toi(vec2 o, vec2 d, const rect_t *r, vec2 *np) {
         }
         t_exit = MIN(t_exit, ty_exit);
     } else if (o.y < r->y || r->y+r->h < o.y) {
-        vec2 v = VEC2(-INFINITY, INFINITY);
+        vec2 v = {-INFINITY, INFINITY};
         return v;
     }
 
-    vec2 res = VEC2(t_enter, t_exit );
+    vec2 res = {t_enter, t_exit};
     return res;
 }
 
@@ -115,7 +112,7 @@ vec2 rect_toi(rect_t *m, rect_t *c, vec2 d, vec2 *np) {
         .w = c->w + m->w,
         .h = c->h + m->h,
     };
-    vec2 o = VEC2(m->x+ha_w,m->y+ha_h);
+    vec2 o = {m->x+ha_w, m->y+ha_h};
     return rect_point_toi(o, d, &ec, np);
 }
 
@@ -123,7 +120,7 @@ bool move_rect(rect_t *m, rect_t *cs, size_t n, vec2 mdir, float dist) {
     bool tot_collide = false;
     for (int k = 0; k < 15 && dist > EPS; k++) {
         bool collide = false;
-        vec2 tot_nv = VEC2(0.0, 0.0);
+        vec2 tot_nv = {};
         float t_max = dist;
         for (size_t i = 0; i < n; i++) {
             vec2 nv;
@@ -331,7 +328,7 @@ int main(int argc, char **argv) {
         .rect = {.x = 0.0, .y = 0.0, .w = 32.0, .h = 32.0},
         .gnded = false, 
         .gnded_disable = 0, 
-        .speed = vec2_zero
+        .speed = {} 
     };
 
     p.state = PS_SWING;
@@ -376,7 +373,7 @@ int main(int argc, char **argv) {
             }
         }
         
-        vec2 mpos = VEC2(0.0, 0.0);
+        vec2 mpos = {};
         SDL_MouseButtonFlags mflags = SDL_GetMouseState(&mpos.x, &mpos.y);
         if (mflags & SDL_BUTTON_MASK(SDL_BUTTON_LEFT)) {
             p.state = PS_SWING;
@@ -388,8 +385,8 @@ int main(int argc, char **argv) {
 
         float at_dot;
         float at_dist;
-        vec2 atr = VEC2(0.0, 0.0);
-        vec2 pull = VEC2(0.0, 0.0);
+        vec2 atr = {};
+        vec2 pull = {};
         switch (p.state) {
             case PS_PLATFORMER:
                 p.speed.x = 0.0;
@@ -421,7 +418,7 @@ int main(int argc, char **argv) {
         }
 
         size_t ccnt = sizeof(lrects)/sizeof(lrects[0]);
-        vec2 r = VEC2(p.speed.x*dt, p.speed.y*dt);
+        vec2 r = {p.speed.x*dt, p.speed.y*dt};
 
         float move_len = 0.0;
         move_len = vec2_normize(&r);
