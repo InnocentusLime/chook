@@ -104,7 +104,7 @@ vec2 rect_point_toi(vec2 o, vec2 d, const rect_t *r, vec2 *np) {
     return res;
 }
 
-vec2 rect_toi(rect_t *m, rect_t *c, vec2 d, vec2 *np) {
+vec2 rect_toi(const rect_t *m, rect_t *c, vec2 d, vec2 *np) {
     float ha_w = m->w/2.0, ha_h = m->h/2.0;
     rect_t ec = { 
         .x = c->x - m->w/2.0,
@@ -116,25 +116,30 @@ vec2 rect_toi(rect_t *m, rect_t *c, vec2 d, vec2 *np) {
     return rect_point_toi(o, d, &ec, np);
 }
 
+float rects_toi(const rect_t *m, size_t ncs, rect_t cs[ncs], vec2 mdir, vec2 *otnv) {
+    float tmax = INFINITY;
+    vec2 nv, toi, tnv = {};
+    for (size_t i = 0; i < ncs; i++) {
+        toi = rect_toi(m, &cs[i], mdir, &nv);
+
+        if (toi.x >= toi.y || toi.x < 0.0) continue;
+        toi.x -= 0.01;
+        if (toi.x <= tmax) {
+            tmax = toi.x;
+            tnv = nv;
+        }
+    }
+    if (otnv) *otnv = tnv;
+    return tmax;
+}
+
 bool move_rect(rect_t *m, size_t ncs, rect_t cs[ncs], vec2 mdir, float dist) {
     bool tot_collide = false;
     for (int k = 0; k < 15 && dist > EPS; k++) {
-        bool collide = false;
         vec2 tot_nv = {};
-        float t_max = dist;
-        for (size_t i = 0; i < ncs; i++) {
-            vec2 nv;
-            vec2 toi = rect_toi(m, &cs[i], mdir, &nv);
-            toi.y = MIN(toi.y, dist);
-
-            if (toi.x >= toi.y || toi.x < 0.0) continue;
-            collide = true; 
-            toi.x -= 0.01;
-            if (toi.x <= t_max) {
-                t_max = toi.x;
-                tot_nv = nv;
-            }
-        }
+        float t_max = rects_toi(m, ncs, cs, mdir, &tot_nv);
+        bool collide = t_max < INFINITY && t_max < dist;
+        t_max = MIN(t_max, dist);
 
         m->x += mdir.x*t_max;
         m->y += mdir.y*t_max;
@@ -311,6 +316,7 @@ int main(int argc, char **argv) {
         //{.x = 400.0, .y = 0.0, .w = 32.0, .h = 256.0},
         //{.x = 128.0, .y = 128.0, .w = 800.0-128.0, .h = 32.0},
     };
+    size_t ccnt = sizeof(lrects)/sizeof(lrects[0]);
 
     GLuint vao = 0;
     glGenVertexArrays(1, &vao);
@@ -417,7 +423,6 @@ int main(int argc, char **argv) {
                 break;
         }
 
-        size_t ccnt = sizeof(lrects)/sizeof(lrects[0]);
         vec2 r = {p.speed.x*dt, p.speed.y*dt};
 
         float move_len = 0.0;
@@ -426,17 +431,14 @@ int main(int argc, char **argv) {
             move_rect(&p.rect, ccnt, lrects, r, move_len);
         }
 
-        rect_t probe;
         if (p.state == PS_PLATFORMER) {
-            probe = p.rect;
             if (!p.gnded_disable) {
-                p.gnded = move_rect(&probe, ccnt, lrects, vec2_down, 32.0*dt);
+                p.gnded = rects_toi(&p.rect, ccnt, lrects, vec2_down, NULL) < 2.0;
             }
             if (p.gnded) p.speed.y = 0.0;
             if (p.gnded_disable > 0) p.gnded_disable--;
 
-            probe = p.rect;
-            if (move_rect(&probe, ccnt, lrects, vec2_up, 32.0*dt)) {
+            if (rects_toi(&p.rect, ccnt, lrects, vec2_up, NULL) < 2.0) {
                 p.speed.y = 0.0;
             }
         }
