@@ -133,27 +133,6 @@ float rects_toi(const rect_t *m, size_t ncs, rect_t cs[ncs], vec2 mdir, vec2 *ot
     return tmax;
 }
 
-bool move_rect(rect_t *m, size_t ncs, rect_t cs[ncs], vec2 mdir, float dist) {
-    bool tot_collide = false;
-    for (int k = 0; k < 15 && dist > EPS; k++) {
-        vec2 tot_nv = {};
-        float t_max = rects_toi(m, ncs, cs, mdir, &tot_nv);
-        bool collide = t_max < INFINITY && t_max < dist;
-        t_max = MIN(t_max, dist);
-
-        m->x += mdir.x*t_max;
-        m->y += mdir.y*t_max;
-        float dot = vec2_dot(tot_nv, mdir);
-        mdir.x -= tot_nv.x*dot;
-        mdir.y -= tot_nv.y*dot;
-        mdir.x += tot_nv.x*0.01;
-        mdir.y += tot_nv.y*0.01;
-        dist -= t_max;
-        tot_collide = tot_collide || collide;
-    }
-    return tot_collide;
-}
-
 char *readfile(const char *path, long *sz) {
     FILE *f = fopen(path, "rb");
     if (!f) {
@@ -176,8 +155,7 @@ typedef enum {
 } player_state_t;
 
 typedef struct {
-    float at_x;
-    float at_y;
+	vec2 at;
     float at_len;
     player_state_t state;
     rect_t rect;
@@ -185,6 +163,54 @@ typedef struct {
     bool gnded;
     int gnded_disable;
 } player_t;
+
+bool move_rect(player_t *p, size_t ncs, rect_t cs[ncs], vec2 mdir, float dist) {
+    float dot;
+    bool tot_collide = false;
+	vec2 nv = {};
+		
+	if (p->state == PS_SWING) {
+		vec2 atr = {
+			(p->rect.x + p->rect.w/2.0) - p->at.x, 
+			(p->rect.y + p->rect.h/2.0) - p->at.y,
+		};
+		float at_dist = vec2_normize(&atr);
+		if (at_dist > p->at_len) {
+			dot = vec2_dot(atr, mdir);
+			dot = dot > 0 ? dot : 0.0;
+			mdir.x -= atr.x*dot;
+			mdir.y -= atr.y*dot;
+			
+			dot = vec2_dot(atr, p->speed);
+			dot = dot > 0 ? dot : 0.0;
+			p->speed.x -= atr.x*dot;
+			p->speed.y -= atr.y*dot;
+		}
+	}
+
+	for (int k = 0; k < 15 && dist > EPS; k++) {
+        float t_max = rects_toi(&p->rect, ncs, cs, mdir, &nv);
+        bool collide = t_max < INFINITY && t_max < dist;
+        t_max = MIN(t_max, dist);
+        
+		p->rect.x += mdir.x*t_max;
+        p->rect.y += mdir.y*t_max;
+        dist -= t_max;
+        tot_collide = tot_collide || collide;
+		if (!collide) continue;
+
+		dot = vec2_dot(nv, mdir);
+		dot = dot < 0 ? dot : 0.0;
+		mdir.x -= nv.x*dot;
+		mdir.y -= nv.y*dot;
+
+		dot = vec2_dot(nv, p->speed);
+		dot = dot < 0 ? dot : 0.0;
+		p->speed.x -= nv.x*dot;
+		p->speed.y -= nv.y*dot;
+    }
+    return tot_collide;
+}
 
 int main(int argc, char **argv) {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -313,7 +339,7 @@ int main(int argc, char **argv) {
     };
     rect_t lrects[] = {
         {.x = 0.0, .y = 256.0, .w = 800.0, .h = 32.0},
-        //{.x = 400.0, .y = 0.0, .w = 32.0, .h = 256.0},
+        {.x = 400.0, .y = 0.0, .w = 32.0, .h = 256.0},
         //{.x = 128.0, .y = 128.0, .w = 800.0-128.0, .h = 32.0},
     };
     size_t ccnt = sizeof(lrects)/sizeof(lrects[0]);
@@ -338,11 +364,11 @@ int main(int argc, char **argv) {
     };
 
     p.state = PS_SWING;
-    p.at_x = 400.0;
-    p.at_y = 32.0;
+    p.at.x = 400.0;
+    p.at.y = 32.0;
     p.at_len = 128.0;
-    p.rect.x = p.at_x + cosf(0.0)*p.at_len + -16.0;
-    p.rect.y = p.at_y + sinf(0.0)*p.at_len + -16.0;
+    p.rect.x = p.at.x + cosf(0.0)*p.at_len + -16.0;
+    p.rect.y = p.at.y + sinf(0.0)*p.at_len + -16.0;
 
     while (running) {
         SDL_Event event;
@@ -402,14 +428,11 @@ int main(int argc, char **argv) {
 
                 break;
             case PS_SWING:
-                atr.x = p.at_x - (p.rect.x+16.0);
-                atr.y = p.at_y - (p.rect.y+16.0);
+                atr.x = p.at.x - (p.rect.x+16.0);
+                atr.y = p.at.y - (p.rect.y+16.0);
                 at_dist = vec2_normize(&atr);
                 p.speed.y += 1000.0*dt;
-                at_dot = vec2_dot(p.speed, atr);
                 if (at_dist > p.at_len) {
-                    pull.x = -at_dot*atr.x;
-                    pull.y = -at_dot*atr.y;
                     pull.x += atr.x*(at_dist - p.at_len)*16.0;
                     pull.y += atr.y*(at_dist - p.at_len)*16.0;
                     p.speed.x -= 0.6*p.speed.x*dt;
@@ -428,19 +451,14 @@ int main(int argc, char **argv) {
         float move_len = 0.0;
         move_len = vec2_normize(&r);
         if (move_len > EPS) {
-            move_rect(&p.rect, ccnt, lrects, r, move_len);
+            move_rect(&p, ccnt, lrects, r, move_len);
         }
 
         if (p.state == PS_PLATFORMER) {
             if (!p.gnded_disable) {
                 p.gnded = rects_toi(&p.rect, ccnt, lrects, vec2_down, NULL) < 2.0;
             }
-            if (p.gnded) p.speed.y = 0.0;
             if (p.gnded_disable > 0) p.gnded_disable--;
-
-            if (rects_toi(&p.rect, ccnt, lrects, vec2_up, NULL) < 2.0) {
-                p.speed.y = 0.0;
-            }
         }
 
         float triangle_data2[] = {
@@ -460,7 +478,7 @@ int main(int argc, char **argv) {
         glUniformMatrix4fv(mvp_loc, 1, GL_FALSE, mvp_val);
         //glDrawArrays(GL_TRIANGLES, 0, 24);
         //glDrawArrays(GL_TRIANGLES, 0, 6);
-        glDrawArrays(GL_TRIANGLES, 0, 12);
+        glDrawArrays(GL_TRIANGLES, 0, 18);
         SDL_GL_SwapWindow(wnd);
 
         start = end;
