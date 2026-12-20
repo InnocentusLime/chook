@@ -8,11 +8,10 @@
 #define EPS 0.001
 #define MAX(x,y) ((x) < (y) ? (y) : (x))
 #define MIN(x,y) ((x) < (y) ? (x) : (y))
+#define UP (vec2){0.0, -1.0}
+#define DOWN (vec2){0.0, 1.0}
 
 typedef struct { float x, y; } vec2;
-
-const vec2 vec2_up = {0.0, -1.0};
-const vec2 vec2_down = {0.0, 1.0};
 
 float vec2_dot(vec2 v1, vec2 v2) {
     return v1.x*v2.x + v1.y*v2.y;
@@ -54,13 +53,11 @@ vec2 rect_point_toi(vec2 o, vec2 d, const rect_t *r, vec2 *np) {
         if (tx_low < tx_high) {
             tx_enter = tx_low;
             tx_exit = tx_high;
-            nx.x = -1.0;
-            nx.y = 0.0;
+			nx = (vec2){-1.0,0.0};
         } else {
             tx_enter = tx_high;
             tx_exit = tx_low;
-            nx.x = 1.0;
-            nx.y = 0.0;
+			nx = (vec2){1.0, 0.0};
         }
 
         if (tx_enter > t_enter) {
@@ -69,8 +66,7 @@ vec2 rect_point_toi(vec2 o, vec2 d, const rect_t *r, vec2 *np) {
         }
         t_exit = MIN(t_exit, tx_exit);
     } else if (o.x < r->x || r->x+r->w < o.x) {
-        vec2 v = {-INFINITY, INFINITY};
-        return v;
+        return (vec2){-INFINITY, INFINITY};
     }
 
     if (fabsf(d.y) > EPS) {
@@ -81,13 +77,11 @@ vec2 rect_point_toi(vec2 o, vec2 d, const rect_t *r, vec2 *np) {
         if (ty_low < ty_high) {
             ty_enter = ty_low;
             ty_exit = ty_high;
-            ny.x = 0.0;
-            ny.y = -1.0;
+			ny = (vec2){0.0, -1.0};
         } else {
             ty_enter = ty_high;
             ty_exit = ty_low;
-            ny.x = 0.0;
-            ny.y = 1.0;
+			ny = (vec2){0.0, 1.0};
         }
         
         if (ty_enter > t_enter) {
@@ -96,19 +90,17 @@ vec2 rect_point_toi(vec2 o, vec2 d, const rect_t *r, vec2 *np) {
         }
         t_exit = MIN(t_exit, ty_exit);
     } else if (o.y < r->y || r->y+r->h < o.y) {
-        vec2 v = {-INFINITY, INFINITY};
-        return v;
+        return (vec2){-INFINITY, INFINITY};
     }
 
-    vec2 res = {t_enter, t_exit};
-    return res;
+    return (vec2){t_enter, t_exit};
 }
 
 vec2 rect_toi(const rect_t *m, rect_t *c, vec2 d, vec2 *np) {
     float ha_w = m->w/2.0, ha_h = m->h/2.0;
     rect_t ec = { 
-        .x = c->x - m->w/2.0,
-        .y = c->y - m->h/2.0,
+        .x = c->x - ha_w,
+        .y = c->y - ha_h,
         .w = c->w + m->w,
         .h = c->h + m->h,
     };
@@ -415,10 +407,8 @@ int main(int argc, char **argv) {
         
         float dt = (float)(end - start) / 1e9f;
 
-        float at_dot;
         float at_dist;
         vec2 atr = {};
-        vec2 pull = {};
         switch (p.state) {
             case PS_PLATFORMER:
                 p.speed.x = 0.0;
@@ -431,18 +421,15 @@ int main(int argc, char **argv) {
                 atr.x = p.at.x - (p.rect.x+16.0);
                 atr.y = p.at.y - (p.rect.y+16.0);
                 at_dist = vec2_normize(&atr);
-                p.speed.y += 1000.0*dt;
                 if (at_dist > p.at_len) {
-                    pull.x += atr.x*(at_dist - p.at_len)*16.0;
-                    pull.y += atr.y*(at_dist - p.at_len)*16.0;
+                    p.speed.x += atr.x*(at_dist - p.at_len)*16.0;
+                    p.speed.y += atr.y*(at_dist - p.at_len)*16.0;
                     p.speed.x -= 0.6*p.speed.x*dt;
                     p.speed.y -= 0.6*p.speed.y*dt;
                 }
                 if (keydown[0]) p.speed.x -= 400*dt;
                 if (keydown[1]) p.speed.x += 400*dt;
-
-                p.speed.x += pull.x;
-                p.speed.y += pull.y;
+                p.speed.y += 1000.0*dt;
                 break;
         }
 
@@ -456,7 +443,7 @@ int main(int argc, char **argv) {
 
         if (p.state == PS_PLATFORMER) {
             if (!p.gnded_disable) {
-                p.gnded = rects_toi(&p.rect, ccnt, lrects, vec2_down, NULL) < 2.0;
+                p.gnded = rects_toi(&p.rect, ccnt, lrects, DOWN, NULL) < 2.0;
             }
             if (p.gnded_disable > 0) p.gnded_disable--;
         }
