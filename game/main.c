@@ -333,8 +333,13 @@ int main(int argc, char **argv) {
 	};
 	size_t natps = sizeof(atps)/sizeof(atps[0]);
 
-    float triangle_data[(nlrects+1)*12]; 
+    float triangle_data[(natps+nlrects+1)*12]; 
 	for (size_t i = 0; i < nlrects; i++) make_rect_vertices(&lrects[i], &triangle_data[(i+1)*12]);
+	for (size_t i = 0; i < natps; i++) {
+		vec2 at = atps[i];
+		rect_t r = {.x = at.x-16.0, .y=at.y-16.0, .w=32.0, .h=32.0};
+		make_rect_vertices(&r, &triangle_data[(1+nlrects+i)*12]);
+	}
 
     GLuint vao = 0;
     glGenVertexArrays(1, &vao);
@@ -465,7 +470,7 @@ int main(int argc, char **argv) {
 
         glClear(GL_COLOR_BUFFER_BIT);
         glUniformMatrix4fv(mvp_loc, 1, GL_FALSE, mvp_val);
-        glDrawArrays(GL_TRIANGLES, 0, (nlrects+1)*6);
+        glDrawArrays(GL_TRIANGLES, 0, sizeof(triangle_data)/(sizeof(triangle_data[0])*2));
         SDL_GL_SwapWindow(wnd);
 
         start = end;
