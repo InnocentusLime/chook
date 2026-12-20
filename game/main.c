@@ -204,6 +204,16 @@ bool move_player(player_t *p, size_t ncs, rect_t cs[ncs], vec2 mdir, float dist)
     return tot_collide;
 }
 
+void make_rect_vertices(const rect_t *r, float *out) {
+	out[0 ] = r->x; 		out[1 ] = r->y;
+	out[2 ] = r->x+r->w; 	out[3 ] = r->y;
+	out[4 ] = r->x; 		out[5 ] = r->y+r->h;
+	//////////
+	out[6 ] = r->x+r->w; 	out[7 ] = r->y;
+	out[8 ] = r->x;			out[9 ] = r->y+r->h;
+	out[10] = r->x+r->w; 	out[11] = r->y+r->h;
+}
+
 int main(int argc, char **argv) {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_Log("SDL_Init: %s", SDL_GetError());
@@ -295,46 +305,16 @@ int main(int argc, char **argv) {
         0.0, 0.0, zz, 0.0,
         tx, ty, tz, 1.0,
     };
-
-    float triangle_data[] = {
-        0.0, 0.0,
-        32.0, 0.0,
-        0.0, 32.0,
-        //////////
-        32.0, 0.0,
-        0.0, 32.0,
-        32.0, 32.0,
-        //////////////////
-        0.0, 256.0,
-        800.0, 256.0,
-        0.0, 256.0+32.0,
-        //////////
-        800.0, 256.0,
-        0.0, 256.0+32.0,
-        800.0, 256.0+32.0,
-        //////////////////
-        400.0, 0.0,
-        400+32.0, 0.0,
-        400.0, 256.0,
-        //////////
-        400+32.0, 0.0,
-        400.0, 256.0,
-        400.0+32.0, 256.0,
-        //////////////////
-        128.0, 128.0,
-        800.0, 128.0,
-        128.0, 128.0+32.0,
-        //////////
-        800.0, 128.0,
-        128.0, 128.0+32.0,
-        800.0, 128.0+32.0,
-    };
-    rect_t lrects[] = {
+    
+	rect_t lrects[] = {
         {.x = 0.0, .y = 256.0, .w = 800.0, .h = 32.0},
         {.x = 400.0, .y = 0.0, .w = 32.0, .h = 256.0},
         //{.x = 128.0, .y = 128.0, .w = 800.0-128.0, .h = 32.0},
     };
     size_t ccnt = sizeof(lrects)/sizeof(lrects[0]);
+
+    float triangle_data[(ccnt+1)*12]; 
+	for (size_t i = 0; i < ccnt; i++) make_rect_vertices(&lrects[i], &triangle_data[(i+1)*12]);
 
     GLuint vao = 0;
     glGenVertexArrays(1, &vao);
@@ -356,7 +336,7 @@ int main(int argc, char **argv) {
     };
 
     p.state = PS_SWING;
-    p.at.x = 400.0;
+    p.at.x = 416.0;
     p.at.y = 32.0;
     p.at_len = 128.0;
     p.rect.x = p.at.x + cosf(0.0)*p.at_len + -16.0;
@@ -434,7 +414,6 @@ int main(int argc, char **argv) {
         }
 
         vec2 r = {p.speed.x*dt, p.speed.y*dt};
-
         float move_len = 0.0;
         move_len = vec2_normize(&r);
         if (move_len > EPS) {
@@ -448,24 +427,15 @@ int main(int argc, char **argv) {
             if (p.gnded_disable > 0) p.gnded_disable--;
         }
 
-        float triangle_data2[] = {
-            p.rect.x, p.rect.y,
-            p.rect.x+p.rect.w, p.rect.y,
-            p.rect.x, p.rect.y+p.rect.h,
-            //////////
-            p.rect.x+p.rect.w, p.rect.y,
-            p.rect.x, p.rect.y+p.rect.h,
-            p.rect.x+p.rect.w, p.rect.y+p.rect.h,
-        };
+        float triangle_data2[12];
+		make_rect_vertices(&p.rect, triangle_data2);
         glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(triangle_data2), triangle_data2);
 
         glClear(GL_COLOR_BUFFER_BIT);
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2*sizeof(float), 0);
         glUniformMatrix4fv(mvp_loc, 1, GL_FALSE, mvp_val);
-        //glDrawArrays(GL_TRIANGLES, 0, 24);
-        //glDrawArrays(GL_TRIANGLES, 0, 6);
-        glDrawArrays(GL_TRIANGLES, 0, 18);
+        glDrawArrays(GL_TRIANGLES, 0, (ccnt*1)*12);
         SDL_GL_SwapWindow(wnd);
 
         start = end;
