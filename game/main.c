@@ -10,6 +10,7 @@
 #define MIN(x,y) ((x) < (y) ? (x) : (y))
 #define UP (vec2){0.0, -1.0}
 #define DOWN (vec2){0.0, 1.0}
+#define ATTACH_RANGE 128.0f
 
 typedef struct { float x, y; } vec2;
 
@@ -17,9 +18,18 @@ float vec2_dot(vec2 v1, vec2 v2) {
     return v1.x*v2.x + v1.y*v2.y;
 }
 
+float vec2_len(const vec2 *v) {
+	return sqrtf(v->x*v->x + v->y*v->y);
+}
+
+float vec2_dist(const vec2 *a, const vec2 *b) {
+	vec2 tmp = {a->x-b->x,a->y-b->y};
+	return vec2_len(&tmp);
+}
+
 float vec2_normize(vec2 *v) {
-    float res = sqrtf(v->x*v->x + v->y*v->y);
-    if (res < EPS) return 0.0;
+    float res = vec2_len(v);
+    if (res < EPS) return res;
     v->x /= res;
     v->y /= res;
     return res;
@@ -312,13 +322,19 @@ int main(int argc, char **argv) {
     
 	rect_t lrects[] = {
         {.x = 0.0, .y = 256.0, .w = 800.0, .h = 32.0},
-        {.x = 400.0, .y = 0.0, .w = 32.0, .h = 256.0},
+        //{.x = 400.0, .y = 0.0, .w = 32.0, .h = 256.0},
         //{.x = 128.0, .y = 128.0, .w = 800.0-128.0, .h = 32.0},
     };
-    size_t ccnt = sizeof(lrects)/sizeof(lrects[0]);
+    size_t nlrects = sizeof(lrects)/sizeof(lrects[0]);
 
-    float triangle_data[(ccnt+1)*12]; 
-	for (size_t i = 0; i < ccnt; i++) make_rect_vertices(&lrects[i], &triangle_data[(i+1)*12]);
+	vec2 atps[] = {
+		{0.0, 32.0},
+		{416.0, 32.0},
+	};
+	size_t natps = sizeof(atps)/sizeof(atps[0]);
+
+    float triangle_data[(nlrects+1)*12]; 
+	for (size_t i = 0; i < nlrects; i++) make_rect_vertices(&lrects[i], &triangle_data[(i+1)*12]);
 
     GLuint vao = 0;
     glGenVertexArrays(1, &vao);
@@ -384,7 +400,22 @@ int main(int argc, char **argv) {
         vec2 mpos = {};
         SDL_MouseButtonFlags mflags = SDL_GetMouseState(&mpos.x, &mpos.y);
         if (mflags & SDL_BUTTON_MASK(SDL_BUTTON_LEFT)) {
-            p.state = PS_SWING;
+			if (p.state == PS_PLATFORMER) {
+				vec2 pcenter = {p.rect.x+p.rect.w/2.0, p.rect.y+p.rect.h/2.0};
+				size_t atpidx;
+				for (atpidx = 0; atpidx < natps; ++atpidx) {
+					float mdist = vec2_dist(&mpos, &atps[atpidx]); 
+					float pdist = vec2_dist(&pcenter, &atps[atpidx]); 
+					if (pdist <= ATTACH_RANGE && mdist <= 32.0) break;
+				}
+				if (atpidx != natps) {
+					p.at_len = ATTACH_RANGE;
+					p.at = atps[atpidx];
+            		p.state = PS_SWING;
+				}
+			} else {
+            	p.state = PS_SWING;
+			}
         } else {
             p.state = PS_PLATFORMER;
         }
@@ -417,11 +448,11 @@ int main(int argc, char **argv) {
                 break;
         }
 
-        move_player(&p, ccnt, lrects, dt);
+        move_player(&p, nlrects, lrects, dt);
 
         if (p.state == PS_PLATFORMER) {
             if (!p.gnded_disable) {
-                p.gnded = rects_toi(&p.rect, ccnt, lrects, DOWN, NULL) < 2.0;
+                p.gnded = rects_toi(&p.rect, nlrects, lrects, DOWN, NULL) < 2.0;
             }
             if (p.gnded_disable > 0) p.gnded_disable--;
         }
@@ -434,7 +465,7 @@ int main(int argc, char **argv) {
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2*sizeof(float), 0);
         glUniformMatrix4fv(mvp_loc, 1, GL_FALSE, mvp_val);
-        glDrawArrays(GL_TRIANGLES, 0, (ccnt*1)*12);
+        glDrawArrays(GL_TRIANGLES, 0, (nlrects+1)*6);
         SDL_GL_SwapWindow(wnd);
 
         start = end;
