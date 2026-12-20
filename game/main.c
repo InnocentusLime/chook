@@ -156,7 +156,11 @@ typedef struct {
     int gnded_disable;
 } player_t;
 
-bool move_player(player_t *p, size_t ncs, rect_t cs[ncs], vec2 mdir, float dist) {
+bool move_player(player_t *p, size_t ncs, rect_t cs[ncs], float dt) {
+	vec2 mdir = {p->speed.x*dt, p->speed.y*dt};
+	float dist = vec2_normize(&mdir);
+	if (dist <= EPS) return false;
+
     float dot;
     bool tot_collide = false;
 	vec2 nv = {};
@@ -413,12 +417,7 @@ int main(int argc, char **argv) {
                 break;
         }
 
-        vec2 r = {p.speed.x*dt, p.speed.y*dt};
-        float move_len = 0.0;
-        move_len = vec2_normize(&r);
-        if (move_len > EPS) {
-            move_player(&p, ccnt, lrects, r, move_len);
-        }
+        move_player(&p, ccnt, lrects, dt);
 
         if (p.state == PS_PLATFORMER) {
             if (!p.gnded_disable) {
