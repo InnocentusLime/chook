@@ -344,6 +344,8 @@ int main(int argc, char **argv) {
     glGenBuffers(1, &vbo);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferData(GL_ARRAY_BUFFER, sizeof(triangle_data), triangle_data, GL_STREAM_DRAW);
+	glEnableVertexAttribArray(0);
+	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2*sizeof(float), 0);
 
     bool keydown[2] = {false, false};
     bool running = true;
@@ -462,8 +464,6 @@ int main(int argc, char **argv) {
         glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(triangle_data2), triangle_data2);
 
         glClear(GL_COLOR_BUFFER_BIT);
-        glEnableVertexAttribArray(0);
-        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2*sizeof(float), 0);
         glUniformMatrix4fv(mvp_loc, 1, GL_FALSE, mvp_val);
         glDrawArrays(GL_TRIANGLES, 0, (nlrects+1)*6);
         SDL_GL_SwapWindow(wnd);
